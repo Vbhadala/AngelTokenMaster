@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import requests
 import json
+import io
 
 # Function to fetch JSON data from URL
 @st.cache_data
@@ -46,6 +47,20 @@ def process_unique_options(data):
 def process_data(data):
     return pd.DataFrame(data)
 
+# New function to export data in different formats
+def export_data(df, format):
+    if format == 'csv':
+        return df.to_csv(index=False)
+    elif format == 'json':
+        return df.to_json(orient='records')
+    elif format == 'excel':
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            df.to_excel(writer, index=False, sheet_name='Sheet1')
+        return output.getvalue()
+    else:
+        raise ValueError(f"Unsupported format: {format}")
+
 # Main Streamlit app
 def main():
     st.title("Financial Instrument Data Explorer")
@@ -82,14 +97,34 @@ def main():
             st.write(f"Total records: {len(filtered_df)}")
             st.dataframe(filtered_df)
 
-            # Download button for filtered data
-            csv = filtered_df.to_csv(index=False)
-            st.download_button(
-                label="Download filtered data as CSV",
-                data=csv,
-                file_name="filtered_financial_data.csv",
-                mime="text/csv",
-            )
+            # Export options
+            st.subheader("Export Data")
+            export_format = st.selectbox("Select export format", ['csv', 'json', 'excel'])
+            
+            if st.button(f"Download filtered data as {export_format.upper()}"):
+                exported_data = export_data(filtered_df, export_format)
+                
+                if export_format == 'csv':
+                    st.download_button(
+                        label=f"Download {export_format.upper()}",
+                        data=exported_data,
+                        file_name=f"filtered_financial_data.{export_format}",
+                        mime="text/csv",
+                    )
+                elif export_format == 'json':
+                    st.download_button(
+                        label=f"Download {export_format.upper()}",
+                        data=exported_data,
+                        file_name=f"filtered_financial_data.{export_format}",
+                        mime="application/json",
+                    )
+                elif export_format == 'excel':
+                    st.download_button(
+                        label=f"Download {export_format.upper()}",
+                        data=exported_data,
+                        file_name=f"filtered_financial_data.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    )
         else:
             st.info("Apply filters to see the data.")
 
