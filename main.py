@@ -1,13 +1,20 @@
 import streamlit as st
 import pandas as pd
 import requests
+import json
 
 # Function to fetch JSON data from URL
+@st.cache_data
 def fetch_data(url):
     try:
-        response = requests.get(url)
-        response.raise_for_status()
-        return response.json()
+        with st.spinner("Fetching data..."):
+            response = requests.get(url)
+            response.raise_for_status()
+            try:
+                return response.json()
+            except json.JSONDecodeError as e:
+                st.error(f"Error parsing JSON: {e}")
+                return None
     except requests.RequestException as e:
         st.error(f"Error fetching data: {e}")
         return None
@@ -26,10 +33,15 @@ def process_data(data):
 def filter_data(df, filters):
     for column, value in filters.items():
         if value:
-            if column in ['token', 'symbol', 'name', 'expiry', 'strike']:
-                df = df[df[column].str.contains(value, case=False, na=False)]
+            if column in ['token', 'symbol', 'name', 'expiry']:
+                df = df[df[column].str.contains(str(value), case=False, na=False)]
             elif column in ['instrumenttype', 'exch_seg']:
                 df = df[df[column] == value]
+            elif column in ['strike', 'lotsize']:
+                try:
+                    df = df[df[column].astype(float) == float(value)]
+                except ValueError:
+                    st.warning(f"Invalid input for {column}. Please enter a numeric value.")
     return df
 
 # Main Streamlit app
@@ -37,7 +49,7 @@ def main():
     st.title("Financial Instrument Data Explorer")
 
     # Fetch data
-    url = "https://api.example.com/financial_data.json"  # Replace with actual URL
+    url = "https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json"
     data = fetch_data(url)
 
     if data:
@@ -52,6 +64,7 @@ def main():
         filters['name'] = st.sidebar.text_input("Name")
         filters['expiry'] = st.sidebar.text_input("Expiry")
         filters['strike'] = st.sidebar.text_input("Strike")
+        filters['lotsize'] = st.sidebar.text_input("Lot Size")
         filters['instrumenttype'] = st.sidebar.selectbox("Instrument Type", [''] + unique_options['instrumenttype'])
         filters['exch_seg'] = st.sidebar.selectbox("Exchange Segment", [''] + unique_options['exch_seg'])
 
