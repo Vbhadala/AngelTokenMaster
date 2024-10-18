@@ -4,7 +4,7 @@ import requests
 import json
 
 # Function to fetch JSON data from URL
-@st.cache_data(ttl=3600)  # Cache for 1 hour
+@st.cache_data
 def fetch_data(url):
     try:
         with st.spinner("Fetching data..."):
@@ -26,19 +26,15 @@ def filter_data(df, filters):
             if column in ['token', 'symbol', 'name', 'expiry']:
                 df = df[df[column].str.contains(str(value), case=False, na=False)]
             elif column in ['instrumenttype', 'exch_seg']:
-                if isinstance(value, list) and value:
-                    df = df[df[column].isin(value)]
+                df = df[df[column] == value]
             elif column in ['strike', 'lotsize']:
-                if isinstance(value, tuple) and len(value) == 2:
-                    df = df[(df[column].astype(float) >= value[0]) & (df[column].astype(float) <= value[1])]
-                elif isinstance(value, (int, float)):
+                try:
                     df = df[df[column].astype(float) == float(value)]
-                else:
-                    st.warning(f"Invalid input for {column}. Please enter a numeric value or range.")
+                except ValueError:
+                    st.warning(f"Invalid input for {column}. Please enter a numeric value.")
     return df
 
 # New function to process unique options without loading the full dataframe
-@st.cache_data(ttl=3600)  # Cache for 1 hour
 def process_unique_options(data):
     unique_options = {
         'instrumenttype': sorted(set(item['instrumenttype'] for item in data)),
@@ -46,8 +42,7 @@ def process_unique_options(data):
     }
     return unique_options
 
-# Update the existing process_data function to use caching
-@st.cache_data(ttl=3600)  # Cache for 1 hour
+# Update the existing process_data function to only return the dataframe
 def process_data(data):
     return pd.DataFrame(data)
 
@@ -71,23 +66,15 @@ def main():
         filters['symbol'] = st.sidebar.text_input("Symbol")
         filters['name'] = st.sidebar.text_input("Name")
         filters['expiry'] = st.sidebar.text_input("Expiry")
-        
-        # Range filter for strike
-        strike_range = st.sidebar.slider("Strike Range", 0.0, 100000.0, (0.0, 100000.0), 100.0)
-        filters['strike'] = strike_range if strike_range != (0.0, 100000.0) else None
-        
-        # Range filter for lotsize
-        lotsize_range = st.sidebar.slider("Lot Size Range", 1, 10000, (1, 10000))
-        filters['lotsize'] = lotsize_range if lotsize_range != (1, 10000) else None
-        
-        # Multi-select for instrumenttype and exch_seg
-        filters['instrumenttype'] = st.sidebar.multiselect("Instrument Type", unique_options['instrumenttype'])
-        filters['exch_seg'] = st.sidebar.multiselect("Exchange Segment", unique_options['exch_seg'])
+        filters['strike'] = st.sidebar.text_input("Strike")
+        filters['lotsize'] = st.sidebar.text_input("Lot Size")
+        filters['instrumenttype'] = st.sidebar.selectbox("Instrument Type", [''] + unique_options['instrumenttype'])
+        filters['exch_seg'] = st.sidebar.selectbox("Exchange Segment", [''] + unique_options['exch_seg'])
 
         # Check if any filter is applied
         if any(filters.values()):
             # Process and filter data only when filters are applied
-            df = process_data(data)
+            df = pd.DataFrame(data)
             filtered_df = filter_data(df, filters)
 
             # Display results
