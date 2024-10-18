@@ -19,15 +19,6 @@ def fetch_data(url):
         st.error(f"Error fetching data: {e}")
         return None
 
-# Function to process data and extract unique options
-def process_data(data):
-    df = pd.DataFrame(data)
-    unique_options = {
-        'instrumenttype': sorted(df['instrumenttype'].unique()),
-        'exch_seg': sorted(df['exch_seg'].unique())
-    }
-    return df, unique_options
-
 # Function to filter data based on user input
 def filter_data(df, filters):
     for column, value in filters.items():
@@ -43,16 +34,29 @@ def filter_data(df, filters):
                     st.warning(f"Invalid input for {column}. Please enter a numeric value.")
     return df
 
+# New function to process unique options without loading the full dataframe
+def process_unique_options(data):
+    unique_options = {
+        'instrumenttype': sorted(set(item['instrumenttype'] for item in data)),
+        'exch_seg': sorted(set(item['exch_seg'] for item in data))
+    }
+    return unique_options
+
+# Update the existing process_data function to only return the dataframe
+def process_data(data):
+    return pd.DataFrame(data)
+
 # Main Streamlit app
 def main():
     st.title("Financial Instrument Data Explorer")
 
-    # Fetch data
+    # Fetch data (keep this outside to maintain caching)
     url = "https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json"
     data = fetch_data(url)
 
     if data:
-        df, unique_options = process_data(data)
+        # Process unique options without loading the full dataframe
+        unique_options = process_unique_options(data)
 
         # Sidebar for filters
         st.sidebar.header("Filters")
@@ -67,22 +71,27 @@ def main():
         filters['instrumenttype'] = st.sidebar.selectbox("Instrument Type", [''] + unique_options['instrumenttype'])
         filters['exch_seg'] = st.sidebar.selectbox("Exchange Segment", [''] + unique_options['exch_seg'])
 
-        # Apply filters
-        filtered_df = filter_data(df, filters)
+        # Check if any filter is applied
+        if any(filters.values()):
+            # Process and filter data only when filters are applied
+            df = pd.DataFrame(data)
+            filtered_df = filter_data(df, filters)
 
-        # Display results
-        st.subheader("Filtered Results")
-        st.write(f"Total records: {len(filtered_df)}")
-        st.dataframe(filtered_df)
+            # Display results
+            st.subheader("Filtered Results")
+            st.write(f"Total records: {len(filtered_df)}")
+            st.dataframe(filtered_df)
 
-        # Download button for filtered data
-        csv = filtered_df.to_csv(index=False)
-        st.download_button(
-            label="Download filtered data as CSV",
-            data=csv,
-            file_name="filtered_financial_data.csv",
-            mime="text/csv",
-        )
+            # Download button for filtered data
+            csv = filtered_df.to_csv(index=False)
+            st.download_button(
+                label="Download filtered data as CSV",
+                data=csv,
+                file_name="filtered_financial_data.csv",
+                mime="text/csv",
+            )
+        else:
+            st.info("Apply filters to see the data.")
 
         # Display unique options
         st.subheader("Unique Options")
