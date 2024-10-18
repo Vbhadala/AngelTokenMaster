@@ -2,9 +2,10 @@ import streamlit as st
 import pandas as pd
 import requests
 import json
+from functools import lru_cache
 
 # Function to fetch JSON data from URL
-@st.cache_data
+@st.cache_data(ttl=3600)  # Cache for 1 hour
 def fetch_data(url):
     try:
         with st.spinner("Fetching data..."):
@@ -35,6 +36,7 @@ def filter_data(df, filters):
     return df
 
 # New function to process unique options without loading the full dataframe
+@st.cache_data(ttl=3600)  # Cache for 1 hour
 def process_unique_options(data):
     unique_options = {
         'instrumenttype': sorted(set(item['instrumenttype'] for item in data)),
@@ -42,9 +44,17 @@ def process_unique_options(data):
     }
     return unique_options
 
-# Update the existing process_data function to only return the dataframe
+# Update the existing process_data function to use caching
+@st.cache_data(ttl=3600)  # Cache for 1 hour
 def process_data(data):
     return pd.DataFrame(data)
+
+# LRU cache for faster repeated access to filtered data
+@lru_cache(maxsize=100)
+def get_filtered_data(filters_tuple):
+    filters = dict(filters_tuple)
+    df = process_data(fetch_data("https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json"))
+    return filter_data(df, filters)
 
 # Main Streamlit app
 def main():
@@ -74,8 +84,7 @@ def main():
         # Check if any filter is applied
         if any(filters.values()):
             # Process and filter data only when filters are applied
-            df = pd.DataFrame(data)
-            filtered_df = filter_data(df, filters)
+            filtered_df = get_filtered_data(tuple(filters.items()))
 
             # Display results
             st.subheader("Filtered Results")
