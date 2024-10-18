@@ -23,7 +23,6 @@ def fetch_data(url):
 def process_data(data):
     df = pd.DataFrame(data)
     unique_options = {
-        'name': sorted(df['name'].unique()),
         'instrumenttype': sorted(df['instrumenttype'].unique()),
         'exch_seg': sorted(df['exch_seg'].unique())
     }
