@@ -27,12 +27,14 @@ def filter_data(df, filters):
             if column in ['token', 'symbol', 'name', 'expiry']:
                 df = df[df[column].str.contains(str(value), case=False, na=False)]
             elif column in ['instrumenttype', 'exch_seg']:
-                df = df[df[column] == value]
+                df = df[df[column].isin(value)]  # Changed to support multi-select
             elif column in ['strike', 'lotsize']:
-                try:
+                if isinstance(value, tuple) and len(value) == 2:
+                    df = df[(df[column].astype(float) >= value[0]) & (df[column].astype(float) <= value[1])]
+                elif isinstance(value, (int, float)):
                     df = df[df[column].astype(float) == float(value)]
-                except ValueError:
-                    st.warning(f"Invalid input for {column}. Please enter a numeric value.")
+                else:
+                    st.warning(f"Invalid input for {column}. Please enter a numeric value or range.")
     return df
 
 # New function to process unique options without loading the full dataframe
@@ -76,10 +78,18 @@ def main():
         filters['symbol'] = st.sidebar.text_input("Symbol")
         filters['name'] = st.sidebar.text_input("Name")
         filters['expiry'] = st.sidebar.text_input("Expiry")
-        filters['strike'] = st.sidebar.text_input("Strike")
-        filters['lotsize'] = st.sidebar.text_input("Lot Size")
-        filters['instrumenttype'] = st.sidebar.selectbox("Instrument Type", [''] + unique_options['instrumenttype'])
-        filters['exch_seg'] = st.sidebar.selectbox("Exchange Segment", [''] + unique_options['exch_seg'])
+        
+        # Range filter for strike
+        strike_range = st.sidebar.slider("Strike Range", 0.0, 100000.0, (0.0, 100000.0), 100.0)
+        filters['strike'] = strike_range if strike_range != (0.0, 100000.0) else None
+        
+        # Range filter for lotsize
+        lotsize_range = st.sidebar.slider("Lot Size Range", 1, 10000, (1, 10000))
+        filters['lotsize'] = lotsize_range if lotsize_range != (1, 10000) else None
+        
+        # Multi-select for instrumenttype and exch_seg
+        filters['instrumenttype'] = st.sidebar.multiselect("Instrument Type", unique_options['instrumenttype'])
+        filters['exch_seg'] = st.sidebar.multiselect("Exchange Segment", unique_options['exch_seg'])
 
         # Check if any filter is applied
         if any(filters.values()):
