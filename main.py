@@ -2,7 +2,6 @@ import streamlit as st
 import pandas as pd
 import requests
 import json
-from functools import lru_cache
 
 # Function to fetch JSON data from URL
 @st.cache_data(ttl=3600)  # Cache for 1 hour
@@ -27,7 +26,8 @@ def filter_data(df, filters):
             if column in ['token', 'symbol', 'name', 'expiry']:
                 df = df[df[column].str.contains(str(value), case=False, na=False)]
             elif column in ['instrumenttype', 'exch_seg']:
-                df = df[df[column].isin(value)]  # Changed to support multi-select
+                if isinstance(value, list) and value:
+                    df = df[df[column].isin(value)]
             elif column in ['strike', 'lotsize']:
                 if isinstance(value, tuple) and len(value) == 2:
                     df = df[(df[column].astype(float) >= value[0]) & (df[column].astype(float) <= value[1])]
@@ -50,13 +50,6 @@ def process_unique_options(data):
 @st.cache_data(ttl=3600)  # Cache for 1 hour
 def process_data(data):
     return pd.DataFrame(data)
-
-# LRU cache for faster repeated access to filtered data
-@lru_cache(maxsize=100)
-def get_filtered_data(filters_tuple):
-    filters = dict(filters_tuple)
-    df = process_data(fetch_data("https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json"))
-    return filter_data(df, filters)
 
 # Main Streamlit app
 def main():
@@ -94,7 +87,8 @@ def main():
         # Check if any filter is applied
         if any(filters.values()):
             # Process and filter data only when filters are applied
-            filtered_df = get_filtered_data(tuple(filters.items()))
+            df = process_data(data)
+            filtered_df = filter_data(df, filters)
 
             # Display results
             st.subheader("Filtered Results")
