@@ -27,12 +27,10 @@ def filter_data(df, filters):
             if column in ['token', 'symbol', 'name', 'expiry']:
                 df = df[df[column].str.contains(str(value), case=False, na=False)]
             elif column in ['instrumenttype', 'exch_seg']:
-                df = df[df[column] == value]
+                df = df[df[column].isin(value)]
             elif column in ['strike', 'lotsize']:
-                try:
-                    df = df[df[column].astype(float) == float(value)]
-                except ValueError:
-                    st.warning(f"Invalid input for {column}. Please enter a numeric value.")
+                min_val, max_val = value
+                df = df[(df[column].astype(float) >= min_val) & (df[column].astype(float) <= max_val)]
     return df
 
 # New function to process unique options without loading the full dataframe
@@ -81,10 +79,18 @@ def main():
         filters['symbol'] = st.sidebar.text_input("Symbol")
         filters['name'] = st.sidebar.text_input("Name")
         filters['expiry'] = st.sidebar.text_input("Expiry")
-        filters['strike'] = st.sidebar.text_input("Strike")
-        filters['lotsize'] = st.sidebar.text_input("Lot Size")
-        filters['instrumenttype'] = st.sidebar.selectbox("Instrument Type", [''] + unique_options['instrumenttype'])
-        filters['exch_seg'] = st.sidebar.selectbox("Exchange Segment", [''] + unique_options['exch_seg'])
+        
+        # Range filters for numeric fields
+        st.sidebar.subheader("Range Filters")
+        strike_range = st.sidebar.slider("Strike Range", 0.0, 100000.0, (0.0, 100000.0), 1.0)
+        lotsize_range = st.sidebar.slider("Lot Size Range", 0, 10000, (0, 10000), 1)
+        filters['strike'] = strike_range
+        filters['lotsize'] = lotsize_range
+
+        # Multi-select for categorical fields
+        st.sidebar.subheader("Multi-select Filters")
+        filters['instrumenttype'] = st.sidebar.multiselect("Instrument Type", unique_options['instrumenttype'])
+        filters['exch_seg'] = st.sidebar.multiselect("Exchange Segment", unique_options['exch_seg'])
 
         # Check if any filter is applied
         if any(filters.values()):
